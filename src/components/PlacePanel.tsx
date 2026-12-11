@@ -23,7 +23,7 @@ export function PlacePanel({
       data-panel
       className="fixed inset-x-0 bottom-0 z-40 flex max-h-[55dvh] flex-col overflow-hidden rounded-t-2xl bg-base-100 shadow-2xl ring-1 ring-base-content/5 md:absolute md:top-3 md:right-3 md:bottom-auto md:left-auto md:max-h-[calc(100%-8.25rem)] md:w-80 md:rounded-box md:shadow-xl lg:w-96"
     >
-      <figure className="relative h-[min(9rem,20dvh)] shrink-0 bg-base-300 md:aspect-video md:h-auto">
+      <figure className="relative h-[min(9rem,20dvh)] shrink-0 bg-base-300 md:h-[min(11.25rem,22dvh)] lg:h-[min(13.5rem,22dvh)]">
         <Image
           src={place.photo}
           alt={`Photo of ${place.city}`}
