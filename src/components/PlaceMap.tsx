@@ -285,12 +285,17 @@ export function PlaceMap({
       ).matrixTransform(matrix.inverse())
       // Near the map's edge panning stops short, so zoom in until it clears.
       for (let k = zoomTransform(svg).k; ; k = Math.min(k * 1.5, FOCUS_ZOOM)) {
+        // transform() skips the pan bounds that gestures enforce, so apply them here.
         behavior.transform(
           select(svg),
-          zoomIdentity
-            .translate(target.x, target.y)
-            .scale(k)
-            .translate(-place.x, -place.y)
+          behavior.constrain()(
+            zoomIdentity
+              .translate(target.x, target.y)
+              .scale(k)
+              .translate(-place.x, -place.y),
+            behavior.extent().call(svg, undefined),
+            behavior.translateExtent()
+          )
         )
         if (visible() || k >= FOCUS_ZOOM) return
       }
