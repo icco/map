@@ -26,6 +26,8 @@ const MAX_ZOOM = 48
 const MAX_FIT_ZOOM = 6
 const FOCUS_ZOOM = 10
 const HIT_RADIUS = 14
+const FIT_PADDING = 0.85
+const CORE_SHARE = 0.95
 const radius = { lived: 6, visited: 4.5 } as const
 
 const filters = [
@@ -39,6 +41,22 @@ const legend = [
   { kind: "lived", label: "Lived" },
   { kind: "visited", label: "Visited" },
 ] as const
+
+// Ignore the few far-flung places so they don't shrink everything else.
+function corePlaces(places: MapPlace[], maxWidth: number) {
+  const sorted = places.toSorted((a, b) => a.x - b.x)
+  const need = Math.ceil(sorted.length * CORE_SHARE)
+  let limit = maxWidth
+  for (let i = 0; i + need <= sorted.length; i++)
+    limit = Math.min(limit, sorted[i + need - 1].x - sorted[i].x)
+  let [start, end] = [0, 0]
+  for (let i = 0, j = 0; i < sorted.length; i++) {
+    j = Math.max(j, i)
+    while (j + 1 < sorted.length && sorted[j + 1].x - sorted[i].x <= limit) j++
+    if (j - i > end - start) [start, end] = [i, j]
+  }
+  return sorted.slice(start, end + 1)
+}
 
 function setPlaceParam(id: string | null) {
   const url = new URL(window.location.href)
@@ -62,6 +80,7 @@ export function PlaceMap({
   spherePath: string
   graticulePath: string
 }) {
+  const rootRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<SVGSVGElement>(null)
   const zoomRef = useRef<ZoomBehavior<SVGSVGElement, unknown>>(null)
   const homeRef = useRef<ZoomTransform>(zoomIdentity)
@@ -127,8 +146,16 @@ export function PlaceMap({
     svg.addEventListener("wheel", onWheel, { passive: false })
 
     let placed = false
+    // The header's height depends on fonts and wrapping, so fill whatever is left.
+    const fill = () => {
+      const root = rootRef.current
+      if (!root) return
+      const top = root.getBoundingClientRect().top + window.scrollY
+      root.style.setProperty("--map-top", `${top}px`)
+    }
     // The SVG is cropped to fill its box, so tell d3 which part is visible.
     const measure = () => {
+      fill()
       const box = svg.getBoundingClientRect()
       if (!box.width || !box.height) return
       const next = Math.max(box.width / width, box.height / height)
@@ -143,30 +170,31 @@ export function PlaceMap({
       pxPerUnit = next
       setScale(next)
 
-      const xs = allPlaces.map((place) => place.x).sort((a, b) => a - b)
-      const ys = allPlaces.map((place) => place.y).sort((a, b) => a - b)
-      // On narrow screens the title card spans the map, so fit below it.
+      // Fit below the card so it never hides a place.
       const cardBox = cardRef.current?.getBoundingClientRect()
-      const covered =
-        cardBox && cardBox.width > box.width / 2 ? cardBox.bottom - box.top : 0
+      const covered = cardBox ? cardBox.bottom - box.top : 0
       const clearTop = top + covered / next
       const clearHeight = visibleHeight - covered / next
+      const core = corePlaces(allPlaces, FIT_PADDING * visibleWidth)
+      const xs = core.map((place) => place.x)
+      const ys = core.map((place) => place.y)
+      const [minX, maxX] = [Math.min(...xs), Math.max(...xs)]
+      const [minY, maxY] = [Math.min(...ys), Math.max(...ys)]
       const k = Math.min(
         MAX_FIT_ZOOM,
         Math.max(
-          covered ? (1.5 * visibleHeight) / clearHeight : 1,
-          0.8 *
+          1,
+          FIT_PADDING *
             Math.min(
-              visibleWidth / (xs[xs.length - 1] - xs[0] || 1),
-              clearHeight / (ys[ys.length - 1] - ys[0] || 1)
+              visibleWidth / (maxX - minX || 1),
+              clearHeight / (maxY - minY || 1)
             )
         )
       )
-      // Center on the median place so narrow screens open where most places are.
       const fitted = zoomIdentity
         .translate(left + visibleWidth / 2, clearTop + clearHeight / 2)
         .scale(k)
-        .translate(-xs[xs.length >> 1], -ys[ys.length >> 1])
+        .translate(-(minX + maxX) / 2, -(minY + maxY) / 2)
       homeRef.current = behavior.constrain()(
         fitted,
         [
@@ -192,6 +220,7 @@ export function PlaceMap({
       setSelectedId(linked.id)
     }
     measure()
+    void document.fonts.ready.then(fill)
     const observer = new ResizeObserver(measure)
     observer.observe(svg)
     return () => {
@@ -213,6 +242,67 @@ export function PlaceMap({
     setPlaceParam(id)
   }
 
+  const reveal = useCallback(
+    (id: string) => {
+      const svg = svgRef.current
+      const behavior = zoomRef.current
+      const matrix = svg?.getScreenCTM()
+      const place = allPlaces.find((candidate) => candidate.id === id)
+      const panel = rootRef.current?.querySelector("[data-panel]")
+      if (!svg || !behavior || !matrix || !place || !panel) return
+      const map = svg.getBoundingClientRect()
+      const sheet = panel.getBoundingClientRect()
+      const card = cardRef.current?.getBoundingClientRect()
+      const docked = sheet.width < map.width / 2 ? "right" : "bottom"
+      const clear = {
+        left: map.left,
+        right: docked === "right" ? sheet.left : map.right,
+        top: card && card.width > map.width / 2 ? card.bottom : map.top,
+        bottom: docked === "bottom" ? sheet.top : map.bottom,
+      }
+      const margin = 32
+      const visible = () => {
+        const [x, y] = zoomTransform(svg).apply([place.x, place.y])
+        const dot = new DOMPoint(x, y).matrixTransform(matrix)
+        const underCard =
+          card &&
+          dot.x > card.left - margin &&
+          dot.x < card.right + margin &&
+          dot.y > card.top - margin &&
+          dot.y < card.bottom + margin
+        return (
+          !underCard &&
+          dot.x > clear.left + margin &&
+          dot.x < clear.right - margin &&
+          dot.y > clear.top + margin &&
+          dot.y < clear.bottom - margin
+        )
+      }
+      if (visible()) return
+      const target = new DOMPoint(
+        (clear.left + clear.right) / 2,
+        (clear.top + clear.bottom) / 2
+      ).matrixTransform(matrix.inverse())
+      // Near the map's edge panning stops short, so zoom in until it clears.
+      for (let k = zoomTransform(svg).k; ; k = Math.min(k * 1.5, FOCUS_ZOOM)) {
+        // transform() skips the pan bounds that gestures enforce, so apply them here.
+        behavior.transform(
+          select(svg),
+          behavior.constrain()(
+            zoomIdentity
+              .translate(target.x, target.y)
+              .scale(k)
+              .translate(-place.x, -place.y),
+            behavior.extent().call(svg, undefined),
+            behavior.translateExtent()
+          )
+        )
+        if (visible() || k >= FOCUS_ZOOM) return
+      }
+    },
+    [allPlaces]
+  )
+
   const close = useCallback(() => {
     setSelectedId(null)
     setPlaceParam(null)
@@ -222,12 +312,13 @@ export function PlaceMap({
   useEffect(() => {
     if (!selectedId) return
     headingRef.current?.focus({ preventScroll: true })
+    reveal(selectedId)
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") close()
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [selectedId, close])
+  }, [selectedId, close, reveal])
 
   // Dots overlap when zoomed out, so open the one closest to the pointer.
   const selectNearest = (
@@ -266,8 +357,9 @@ export function PlaceMap({
 
   return (
     <div
+      ref={rootRef}
       data-map
-      className="relative h-[calc(100dvh-8rem)] min-h-[420px] w-full overflow-hidden bg-[var(--map-ocean)] sm:h-[calc(100dvh-6.5rem)]"
+      className="relative h-[calc(100dvh-var(--map-top,5.5rem))] min-h-[420px] w-full overflow-hidden bg-[var(--map-ocean)] sm:h-[calc(100dvh-var(--map-top,6.5rem))]"
     >
       <svg
         ref={svgRef}
@@ -293,7 +385,6 @@ export function PlaceMap({
             stroke="var(--map-coast)"
             strokeWidth={0.75}
             strokeLinejoin="round"
-            vectorEffect="non-scaling-stroke"
           />
           <path
             d={spherePath}
@@ -356,17 +447,38 @@ export function PlaceMap({
 
       <div
         ref={cardRef}
-        className={`${card} absolute inset-x-3 top-3 p-3 sm:right-auto sm:w-auto sm:min-w-80 sm:p-4`}
+        className={`${card} absolute inset-x-3 top-3 p-3 sm:right-auto sm:w-88`}
       >
-        <h1 className="text-xl leading-tight font-medium">{title}</h1>
-        <p aria-live="polite" className="mt-0.5 text-sm text-base-content/70">
-          {places.length} {places.length === 1 ? "place" : "places"} in{" "}
-          {countries} {countries === 1 ? "country" : "countries"}
-        </p>
+        <h1 className="sr-only">{title}</h1>
+        <div className="flex items-center justify-between gap-3 px-1">
+          <p aria-live="polite" className="text-sm font-medium">
+            {places.length} {places.length === 1 ? "place" : "places"} in{" "}
+            {countries} {countries === 1 ? "country" : "countries"}
+          </p>
+          <ul
+            aria-label="Legend"
+            className="flex gap-3 text-xs text-base-content/70"
+          >
+            {legend.map(({ kind, label }) => (
+              <li key={kind} className="flex items-center gap-1">
+                <svg
+                  viewBox="-8 -8 16 16"
+                  className="size-3"
+                  aria-hidden="true"
+                >
+                  <g className="place-dot" data-kind={kind}>
+                    <circle r={radius[kind]} strokeWidth={1.5} />
+                  </g>
+                </svg>
+                {label}
+              </li>
+            ))}
+          </ul>
+        </div>
         <div
           role="group"
           aria-label="Show places by who went"
-          className="mt-3 flex rounded-full bg-base-200 p-0.5"
+          className="mt-2.5 flex rounded-full bg-base-200 p-0.5"
         >
           {filters.map(({ value, label }) => (
             <button
@@ -386,22 +498,6 @@ export function PlaceMap({
           ))}
         </div>
       </div>
-
-      <ul
-        aria-label="Legend"
-        className={`${card} absolute bottom-3 left-3 flex gap-4 px-3 py-2 text-sm`}
-      >
-        {legend.map(({ kind, label }) => (
-          <li key={kind} className="flex items-center gap-1.5">
-            <svg viewBox="-8 -8 16 16" className="size-3.5" aria-hidden="true">
-              <g className="place-dot" data-kind={kind}>
-                <circle r={radius[kind]} strokeWidth={1.5} />
-              </g>
-            </svg>
-            {label}
-          </li>
-        ))}
-      </ul>
 
       <div
         className={`${card} absolute right-3 bottom-3 join join-vertical transition-[right] ${selected ? "md:right-[21.5rem] lg:right-[25.5rem]" : ""}`}
