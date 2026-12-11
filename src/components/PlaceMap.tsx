@@ -260,21 +260,33 @@ export function PlaceMap({
         top: card && card.width > map.width / 2 ? card.bottom : map.top,
         bottom: docked === "bottom" ? sheet.top : map.bottom,
       }
-      const [x, y] = zoomTransform(svg).apply([place.x, place.y])
-      const dot = new DOMPoint(x, y).matrixTransform(matrix)
       const margin = 32
-      if (
-        dot.x > clear.left + margin &&
-        dot.x < clear.right - margin &&
-        dot.y > clear.top + margin &&
-        dot.y < clear.bottom - margin
-      )
-        return
+      const visible = () => {
+        const [x, y] = zoomTransform(svg).apply([place.x, place.y])
+        const dot = new DOMPoint(x, y).matrixTransform(matrix)
+        return (
+          dot.x > clear.left + margin &&
+          dot.x < clear.right - margin &&
+          dot.y > clear.top + margin &&
+          dot.y < clear.bottom - margin
+        )
+      }
+      if (visible()) return
       const target = new DOMPoint(
         (clear.left + clear.right) / 2,
         (clear.top + clear.bottom) / 2
       ).matrixTransform(matrix.inverse())
-      behavior.translateTo(select(svg), place.x, place.y, [target.x, target.y])
+      // Near the map's edge panning stops short, so zoom in until it clears.
+      for (let k = zoomTransform(svg).k; k <= FOCUS_ZOOM; k *= 1.5) {
+        behavior.transform(
+          select(svg),
+          zoomIdentity
+            .translate(target.x, target.y)
+            .scale(k)
+            .translate(-place.x, -place.y)
+        )
+        if (visible()) return
+      }
     },
     [allPlaces]
   )
