@@ -499,9 +499,7 @@ export function PlaceMap({
         </div>
       </div>
 
-      <div
-        className={`${card} absolute right-3 bottom-3 join join-vertical transition-[right] ${selected ? "md:right-[21.5rem] lg:right-[25.5rem]" : ""}`}
-      >
+      <div className={`${card} absolute right-3 bottom-3 join join-vertical`}>
         <button
           type="button"
           className="btn join-item btn-square border-0 btn-ghost btn-sm"

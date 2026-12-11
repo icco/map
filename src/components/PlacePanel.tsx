@@ -21,79 +21,86 @@ export function PlacePanel({
       aria-label={`About ${place.city}`}
       data-testid="place-panel"
       data-panel
-      className="fixed inset-x-0 bottom-0 z-40 flex max-h-[65dvh] flex-col overflow-hidden rounded-t-2xl bg-base-100 shadow-2xl md:absolute md:inset-y-3 md:right-3 md:left-auto md:max-h-none md:w-80 md:rounded-box md:shadow-xl lg:w-96"
+      className="fixed inset-x-0 bottom-0 z-40 flex max-h-[55dvh] flex-col overflow-hidden rounded-t-2xl bg-base-100 shadow-2xl ring-1 ring-base-content/5 md:absolute md:top-3 md:right-3 md:bottom-auto md:left-auto md:max-h-[calc(100%-8.25rem)] md:w-80 md:rounded-box md:shadow-xl lg:w-96"
     >
-      <div className="relative h-[min(10rem,22dvh)] shrink-0 bg-base-300 md:h-52">
+      <figure className="relative h-[min(9rem,20dvh)] shrink-0 bg-base-300 md:aspect-video md:h-auto">
         <Image
           src={place.photo}
           alt={`Photo of ${place.city}`}
           fill
           unoptimized
-          sizes="(min-width: 768px) 320px, 100vw"
+          sizes="(min-width: 768px) 384px, 100vw"
           className="object-cover"
         />
         <button
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="btn absolute top-2 right-2 btn-circle btn-sm"
+          className="btn absolute top-2 right-2 btn-circle border-0 bg-base-100/85 shadow-sm backdrop-blur btn-sm"
         >
-          <X className="size-5" aria-hidden="true" />
+          <X className="size-4" aria-hidden="true" />
         </button>
-      </div>
-      <div className="shrink-0 px-4 pt-3 pb-2">
-        <p className="text-sm text-base-content/70">
-          <span className="capitalize">{place.kind}</span>
-          {" · "}
-          <span data-testid="place-year">{formatYears(place)}</span>
-        </p>
-        <h2
-          ref={headingRef}
-          tabIndex={-1}
-          className="text-xl font-semibold outline-none"
-        >
-          {place.city}
-        </h2>
-      </div>
-      <div
-        data-testid="place-description"
-        className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 pb-4"
-      >
-        {place.description.split(/\n{2,}/).map((paragraph) => (
-          <p key={paragraph}>{paragraph}</p>
-        ))}
-        <div>
-          <h3 className="text-sm font-semibold">Visits</h3>
-          <ul data-testid="place-visits" className="text-sm">
-            {place.visits.map((visit) => (
-              <li
-                key={`${visit.year}-${visit.endYear}-${visit.who}`}
-                className="flex justify-between gap-4 border-b border-base-200 py-1"
-              >
-                <span>{formatVisit(visit)}</span>
-                <span className="text-base-content/70">
-                  {whoLabels[visit.who]}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
         {place.photoCredit && (
-          <p className="text-xs text-base-content/60">
+          <figcaption className="absolute right-0 bottom-0 max-w-full truncate rounded-tl-md bg-black/55 px-2 py-0.5 text-[11px] text-white/90">
             Photo:{" "}
             {place.photoSource ? (
               <a
                 href={place.photoSource}
                 rel="noreferrer"
-                className="text-link underline"
+                className="underline decoration-white/50 hover:decoration-white"
               >
                 {place.photoCredit}
               </a>
             ) : (
               place.photoCredit
             )}
-          </p>
+          </figcaption>
         )}
+      </figure>
+      <header className="shrink-0 px-4 pt-3 pb-2 md:px-5">
+        <h2
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-xl leading-tight font-semibold outline-none"
+        >
+          {place.city}
+        </h2>
+        <p className="mt-1 flex items-center gap-1.5 text-sm text-base-content/70">
+          <svg viewBox="-8 -8 16 16" className="size-3" aria-hidden="true">
+            <g className="place-dot" data-kind={place.kind}>
+              <circle r={5.5} strokeWidth={1.5} />
+            </g>
+          </svg>
+          <span className="capitalize">{place.kind}</span>
+          <span aria-hidden="true">·</span>
+          <span data-testid="place-year">{formatYears(place)}</span>
+        </p>
+      </header>
+      <div
+        data-testid="place-description"
+        className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 pb-4 md:px-5 md:pb-5"
+      >
+        {place.description.split(/\n{2,}/).map((paragraph) => (
+          <p key={paragraph}>{paragraph}</p>
+        ))}
+        <table data-testid="place-visits" className="w-full text-sm">
+          <caption className="pb-1 text-left font-semibold">Visits</caption>
+          <tbody>
+            {place.visits.map((visit) => (
+              <tr
+                key={`${visit.year}-${visit.endYear}-${visit.who}`}
+                className="border-t border-base-content/10"
+              >
+                <td className="py-1.5 tabular-nums">{formatVisit(visit)}</td>
+                <td className="py-1.5 text-right">
+                  <span className="rounded-full bg-base-200 px-2 py-0.5 text-xs text-base-content/80">
+                    {whoLabels[visit.who]}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </aside>
   )
