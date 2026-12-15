@@ -64,6 +64,45 @@ try {
       `${path} is not excluded from the proxy`
     )
   }
+  const prefetch = await fetch(base, {
+    headers: { "Next-Router-Prefetch": "1" },
+  })
+  assert.match(
+    prefetch.headers.get("content-security-policy") || "",
+    /script-src [^;]*'nonce-/,
+    "A prefetch header alone still gets the nonce policy"
+  )
+  const assetPolicy =
+    "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+  const staticAsset = document
+    .querySelector('script[src^="/_next/static/"]')
+    ?.getAttribute("src")
+  assert.ok(staticAsset, "Home page loads a static bundle")
+  for (const asset of [
+    staticAsset,
+    "/_next/static/missing.js",
+    "/places.geojson",
+    "/world.svg",
+    "/photos/missing.jpg",
+    "/photos/amsterdam.jpg",
+  ]) {
+    assert.equal(
+      (await fetch(new URL(asset, base))).headers.get(
+        "content-security-policy"
+      ),
+      assetPolicy,
+      `${asset} gets the asset policy`
+    )
+  }
+  for (const skipped of ["/healthz", "/icon.svg", "/_next/image"]) {
+    assert.equal(
+      (await fetch(new URL(skipped, base))).headers.get(
+        "content-security-policy"
+      ),
+      null,
+      `${skipped} skips the proxy`
+    )
+  }
   assert.ok(document.querySelector("h1"))
   assert.equal(document.querySelectorAll("main").length, 1)
   assert.ok(document.querySelector('main#main[tabindex="-1"]'))
