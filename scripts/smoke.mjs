@@ -40,15 +40,69 @@ try {
   assert.equal(home.status, 200)
   assert.equal(home.headers.get("x-powered-by"), null)
   assert.equal(home.headers.get("x-content-type-options"), "nosniff")
-  assert.match(
-    home.headers.get("content-security-policy") || "",
-    /frame-ancestors 'none'/
-  )
-  assert.doesNotMatch(
-    home.headers.get("content-security-policy") || "",
-    /unsafe-eval/
-  )
+  const csp = home.headers.get("content-security-policy") || ""
+  assert.match(csp, /frame-ancestors 'none'/)
+  const scriptSrc = csp.match(/script-src ([^;]+)/)?.[1] || ""
+  assert.doesNotMatch(scriptSrc, /unsafe-inline|unsafe-eval/)
+  const nonce = scriptSrc.match(/'nonce-([^']+)'/)?.[1]
+  assert.ok(nonce, "script-src carries a per-request nonce")
   const document = new JSDOM(await home.text()).window.document
+  for (const script of document.querySelectorAll("script")) {
+    assert.equal(script.getAttribute("nonce"), nonce, "Every script is nonced")
+  }
+  const again = await fetch(base)
+  const againNonce = again.headers
+    .get("content-security-policy")
+    ?.match(/script-src [^;]*'nonce-([^']+)'/)?.[1]
+  assert.ok(againNonce, "Second response carries a nonce")
+  assert.notEqual(againNonce, nonce, "Nonce changes per request")
+  for (const path of ["/healthz-extra", "/iconXsvg", "/_next/staticky"]) {
+    const lookalike = await fetch(new URL(path, base))
+    assert.match(
+      lookalike.headers.get("content-security-policy") || "",
+      /nonce-/,
+      `${path} is not excluded from the proxy`
+    )
+  }
+  const prefetch = await fetch(base, {
+    headers: { "Next-Router-Prefetch": "1" },
+  })
+  assert.match(
+    prefetch.headers.get("content-security-policy") || "",
+    /script-src [^;]*'nonce-/,
+    "A prefetch header alone still gets the nonce policy"
+  )
+  const assetPolicy =
+    "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+  const staticAsset = document
+    .querySelector('script[src^="/_next/static/"]')
+    ?.getAttribute("src")
+  assert.ok(staticAsset, "Home page loads a static bundle")
+  for (const asset of [
+    staticAsset,
+    "/_next/static/missing.js",
+    "/places.geojson",
+    "/world.svg",
+    "/photos/missing.jpg",
+    "/photos/amsterdam.jpg",
+  ]) {
+    assert.equal(
+      (await fetch(new URL(asset, base))).headers.get(
+        "content-security-policy"
+      ),
+      assetPolicy,
+      `${asset} gets the asset policy`
+    )
+  }
+  for (const skipped of ["/healthz", "/icon.svg", "/_next/image"]) {
+    assert.equal(
+      (await fetch(new URL(skipped, base))).headers.get(
+        "content-security-policy"
+      ),
+      null,
+      `${skipped} skips the proxy`
+    )
+  }
   assert.ok(document.querySelector("h1"))
   assert.equal(document.querySelectorAll("main").length, 1)
   assert.ok(document.querySelector('main#main[tabindex="-1"]'))

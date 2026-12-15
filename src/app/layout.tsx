@@ -4,6 +4,7 @@ import { Footer } from "@icco/react-common/Footer"
 import { ThemeProvider } from "@icco/react-common/ThemeProvider"
 import { WebVitals } from "@icco/react-common/WebVitals"
 import type { Metadata } from "next"
+import { headers } from "next/headers"
 import type { ReactNode } from "react"
 
 import { Header } from "@/components/Header"
@@ -23,7 +24,12 @@ export const metadata: Metadata = {
   twitter: { card: "summary", title: site.name, description: site.description },
 }
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({
+  children,
+}: {
+  children: ReactNode
+}) {
+  const nonce = (await headers()).get("x-nonce") ?? undefined
   return (
     <html lang="en" suppressHydrationWarning>
       <body className="flex min-h-screen flex-col bg-base-100 font-sans text-base-content antialiased">
@@ -33,7 +39,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         >
           Skip to content
         </a>
-        <ThemeProvider>
+        <ThemeProvider nonce={nonce}>
           <Header />
           {site.analyticsPath && (
             <WebVitals analyticsPath={site.analyticsPath} />
