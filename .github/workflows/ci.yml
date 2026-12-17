@@ -40,7 +40,7 @@ jobs:
         run: pnpm exec prettier --write . '!.github/workflows'
       - name: Commit fixes
         if: env.AUTOFIX == 'true'
-        uses: stefanzweifel/git-auto-commit-action@d0b01107b5db882071f96de5dd4b54961ea93f4c # v7.2.1
+        uses: stefanzweifel/git-auto-commit-action@ba8f12b1ba51822476f48735ae8e6308bd9f8be6 # v7.3.1
         with:
           commit_message: "style: auto-fix lint and formatting"
       - run: pnpm check
@@ -115,7 +115,7 @@ jobs:
       - run: pnpm exec playwright install chromium --with-deps
       - run: pnpm test:e2e --update-snapshots=all
       - if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
-        uses: stefanzweifel/git-auto-commit-action@d0b01107b5db882071f96de5dd4b54961ea93f4c # v7.2.1
+        uses: stefanzweifel/git-auto-commit-action@ba8f12b1ba51822476f48735ae8e6308bd9f8be6 # v7.3.1
         with:
           commit_message: "chore: update screenshots"
           file_pattern: e2e/screenshots/*.png
