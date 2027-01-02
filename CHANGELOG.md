@@ -1,3 +1,9 @@
+## [1.0.1](https://github.com/icco/map/compare/v1.0.0...v1.0.1) (2027-01-02)
+
+### Miscellaneous Chores
+
+* **deps:** bump minimatch from 11.0.23 to 11.0.31 ([#27](https://github.com/icco/map/issues/27)) ([371c0a1](https://github.com/icco/map/commit/371c0a1ff2eb75d466661b726488c2593a73a492))
+
 ## 1.0.0 (2026-12-28)
 
 ### Features
